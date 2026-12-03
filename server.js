@@ -41,6 +41,7 @@ const auth = require('./lib/auth');
 const { sheetDate } = require('./lib/sheetdate');
 const invoiceRoutes = require('./lib/invoice-routes');
 const pettycashRoutes = require('./lib/pettycash-routes');
+const uploadRoutes = require('./lib/upload-routes');
 
 const PORT = process.env.PORT || 3000;
 const SHEET_ID = (process.env.GOOGLE_SHEET_ID || '').trim().replace(/^["']|["']$/g, '');
@@ -216,6 +217,7 @@ auth.mount(app);
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/api/invoice', invoiceRoutes.router);
 app.use('/api/pettycash', pettycashRoutes.router);
+app.use('/api/upload', uploadRoutes.router);       // Phase 4: Upload a Receipt
 
 // Link for the "Open Google Sheet" buttons
 app.get('/api/config', (_req, res) => {
@@ -243,6 +245,7 @@ app.get('/healthz', async (_req, res) => {
       catch (e) { invoices = `error: ${e.message}`; }
     }
     const petty = pettycashRoutes.status();
+    const up = uploadRoutes.status();
     res.json({
       ok: true, sheets: 'connected', authMode: g.authMode(), serviceAccount,
       sheetId: SHEET_ID, tab: SHEET_TAB,
@@ -254,6 +257,10 @@ app.get('/healthz', async (_req, res) => {
         petty.ai ? `AI ready (${petty.model})` : 'NO AI KEY - GEMINI_API_KEY is not set',
         petty.drive ? 'Drive ready' : 'NO DRIVE FOLDER - DRIVE_FOLDER_CLAIMS is not set',
         petty.sheet ? `sheet ready (tab "${petty.sheetTab}")` : 'NO CLAIMS SHEET'
+      ].join(' | '),
+      upload: [
+        up.ai ? `AI ready (${up.model})` : 'NO AI KEY - GEMINI_API_KEY is not set',
+        up.drive ? 'Drive ready (Invoices + Cash Receipts folders)' : 'NO DRIVE FOLDERS - DRIVE_FOLDER_INVOICES / DRIVE_FOLDER_CASH_RECEIPTS not set'
       ].join(' | '),
       env: {
         ACCOUNTS_SHEET_ID: !!ACCOUNTS_SHEET_ID,
