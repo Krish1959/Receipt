@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#1f3a5f">
+<title>Raj Govin Law Practice – Upload a Receipt</title>
+<style>
+  :root {
+    --navy: #1f3a5f;
+    --navy-soft: #f1f5fb;
+    --ink: #1d232b;
+    --muted: #6b7380;
+    --line: #c9d1dc;
+    --danger: #b3261e;
+    --warn: #9a6700;
+    --warn-soft: #fff8e6;
+    --ok: #1e7a3c;
+    --ok-soft: #eef8f1;
+    --bg: #e9edf2;
+    --radius: 8px;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    font-size: 16px; line-height: 1.4;
+  }
+  .sheet {
+    width: min(210mm, 100% - 24px); margin: 16px auto; background: #fff;
+    border-radius: var(--radius); box-shadow: 0 2px 14px rgba(0,0,0,.12);
+    padding: clamp(18px, 5vw, 18mm) clamp(16px, 5vw, 20mm);
+  }
+  h1.title {
+    margin: 0; text-align: center; color: var(--navy);
+    font-size: clamp(20px, 5.6vw, 28px); font-weight: 800;
+    letter-spacing: .06em; text-transform: uppercase;
+  }
+  .address { text-align: center; font-size: clamp(11px, 3.1vw, 13px); color: var(--muted); margin: 4px 0 0; }
+  .doc-label {
+    text-align: center; font-weight: 800; letter-spacing: .4em;
+    font-size: clamp(14px, 4vw, 16px); margin: 10px 0 0; padding-left: .4em;
+  }
+  hr.rule { border: 0; border-top: 2px solid var(--navy); margin: 16px 0 18px; }
+
+  .step-label {
+    font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--muted); margin: 22px 0 10px;
+  }
+  .step-label.first { margin-top: 0; }
+
+  /* ---------- The receipt: drop box, then the picture in the same place ---------- */
+  /* 3:2 sits between a receipt-book page (about 1.4:1) and a bank cheque (about 2:1). */
+  .stage { position: relative; width: 100%; aspect-ratio: 3 / 2; }
+  .box {
+    position: absolute; inset: 0;
+    border: 2px dashed var(--line); border-radius: var(--radius);
+    padding: 20px 16px; background: #fdfefe; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; gap: 8px; transition: border-color .15s, background .15s;
+  }
+  .box:hover, .box:focus-visible { border-color: var(--navy); background: var(--navy-soft); outline: none; }
+  .box.dragover { border-color: var(--navy); background: var(--navy-soft); border-style: solid; }
+  .box .icon { width: 46px; height: 46px; color: var(--navy); }
+  .box-title { font-weight: 700; font-size: 17px; color: var(--navy); }
+  .box-or { font-size: 13px; color: var(--muted); }
+  .box-note { font-size: 13px; color: var(--muted); }
+  .pick {
+    min-height: 42px; padding: 0 18px; font: inherit; font-weight: 600; font-size: 15px;
+    border-radius: 6px; border: 1px solid var(--navy); background: #fff; color: var(--navy); cursor: pointer;
+  }
+
+  .preview {
+    position: absolute; inset: 0; border: 1px solid var(--line); border-radius: var(--radius);
+    background: #f4f6f9; overflow: hidden;
+  }
+  .preview img, .preview iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .preview img { object-fit: contain; }
+  .overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; background: rgba(255,255,255,.78); font-weight: 600; color: var(--navy); text-align: center; padding: 16px;
+  }
+  .spinner {
+    width: 30px; height: 30px; border-radius: 50%;
+    border: 3px solid rgba(31,58,95,.2); border-top-color: var(--navy); animation: spin .9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .scanbar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
+    margin-top: 10px; font-size: 14px;
+  }
+  .scanbar .state { font-weight: 600; }
+  .scanbar .state.ok { color: var(--ok); }
+  .scanbar .state.warn { color: var(--warn); }
+  .scanbar .fname { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46ch; }
+  .scanbar .spacer { flex: 1 1 auto; }
+  a.lnk, .linkish {
+    background: none; border: 0; color: var(--navy); font: inherit; font-size: 14px;
+    text-decoration: underline; cursor: pointer; padding: 4px 2px;
+  }
+
+  /* ---------- AI note ---------- */
+  .aibar {
+    border-radius: 6px; padding: 11px 13px; font-size: 14px; margin-bottom: 14px;
+    background: var(--navy-soft); color: var(--ink);
+  }
+  .aibar.busy { display: flex; align-items: center; gap: 10px; }
+  .aibar.busy .spinner { width: 20px; height: 20px; border-width: 2.5px; flex: 0 0 auto; }
+  .aibar.ok { background: var(--ok-soft); }
+  .aibar.warn { background: var(--warn-soft); }
+  .aibar.bad { background: #fdecea; color: var(--danger); }
+  .aibar ul { margin: 6px 0 0; padding-left: 18px; color: var(--warn); font-weight: 600; }
+  .aibar b { font-weight: 700; }
+
+  /* ---------- Fields ---------- */
+  .field { margin-bottom: 14px; }
+  .field > label, .field > .label { display: block; font-weight: 600; font-size: 15px; margin-bottom: 6px; }
+  .field input[type="text"], .field input[type="date"] {
+    width: 100%; font: inherit; font-size: 16px; color: var(--ink);
+    padding: 11px 12px; border: 1px solid var(--line); border-radius: 6px;
+    background: #fff; outline: none; transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  .field input:focus { border-color: var(--navy); box-shadow: 0 0 0 3px rgba(31,58,95,.14); }
+  .field input:disabled { background: #f6f7f9; color: var(--muted); }
+  .field.missing input { background: var(--warn-soft); border-color: #e0b54a; }
+  .field.invalid input { border-color: var(--danger); background: #fff; }
+  .field input.num { text-align: right; font-weight: 600; }
+  .hint { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+  #amountWords { font-style: italic; color: var(--navy); text-align: right; }
+  #amountWords.empty { color: var(--muted); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  .field input[readonly] { background: #f6f7f9; color: var(--ink); }
+  .field .opt { font-weight: 400; color: var(--muted); }
+  .group {
+    font-size: 13px; font-weight: 700; color: var(--navy); margin: 18px 0 10px;
+    padding-bottom: 6px; border-bottom: 1px solid #e3e8ef;
+  }
+  .group span { font-weight: 400; color: var(--muted); }
+
+  /* ---------- Buttons ---------- */
+  .btn {
+    flex: 1 1 0; min-height: 48px; font: inherit; font-weight: 600; font-size: 16px;
+    border-radius: 6px; border: 1px solid var(--navy); cursor: pointer;
+    background: var(--navy); color: #fff; padding: 0 12px;
+  }
+  .btn.ghost { background: #fff; color: var(--navy); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.done { background: var(--ok); border-color: var(--ok); opacity: 1; cursor: default; }
+  .actions { display: flex; gap: 10px; margin-top: 22px; }
+  .msg { margin-top: 12px; font-size: 14px; text-align: center; min-height: 1em; }
+  .msg.error { color: var(--danger); }
+  .msg.ok { color: var(--ok); }
+  .msg.warn { color: var(--warn); }
+
+  /* ---------- The A4 copy ---------- */
+  .saved .row { flex-basis: 100%; color: var(--ink); }
+  .pdfwrap {
+    width: 100%; aspect-ratio: 210 / 297; border: 1px solid var(--line); border-radius: 6px;
+    background: #f4f6f9; overflow: hidden;
+  }
+  .pdfwrap iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .pdfnote { font-size: 13px; color: var(--muted); text-align: center; margin-top: 8px; }
+  .saved {
+    margin-top: 12px; padding: 11px 13px; border-radius: 6px; background: var(--ok-soft);
+    font-size: 14px; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center;
+  }
+  .saved b { color: var(--ok); }
+
+  @media (max-width: 620px) {
+    .sheet { width: 100%; margin: 0; border-radius: 0; box-shadow: none; min-height: 100vh; }
+    .row2 { grid-template-columns: 1fr; }
+    .actions { flex-wrap: wrap; padding-bottom: env(safe-area-inset-bottom); }
+    .actions .btn { flex: 1 1 calc(50% - 5px); }
+    .box { gap: 6px; padding: 12px; }
+    .box .icon { width: 34px; height: 34px; }
+    .box-title { font-size: 15px; }
+  }
+</style>
+</head>
+<body>
+
+<main class="sheet">
+  <h1 class="title">Raj Govin Law Practice</h1>
+  <p class="address">People's Park Centre, #05-48, Singapore 058357</p>
+  <p class="doc-label">UPLOAD A RECEIPT</p>
+  <hr class="rule">
+
+  <!-- ================= STEPS 1 + 2 : THE SCAN, THEN THE FIELDS ================= -->
+  <section id="work">
+    <p class="step-label first">Step 1 of 3 · The handwritten receipt</p>
+
+    <div class="stage">
+      <div class="box" id="drop" tabindex="0" role="button" aria-label="Drag and drop the receipt, or choose a file">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>
+        </svg>
+        <span class="box-title">Drag &amp; drop the receipt here</span>
+        <span class="box-or">or</span>
+        <button type="button" class="pick" id="pickBtn">Choose a file</button>
+        <span class="box-note">A photo or scan of one receipt · PDF, JPG, PNG or WEBP · up to 10 MB</span>
+      </div>
+
+      <div class="preview" id="preview" hidden>
+        <img id="previewImg" alt="The uploaded receipt" hidden>
+        <iframe id="previewPdf" title="The uploaded receipt" hidden></iframe>
+        <div class="overlay" id="overlay" hidden><div class="spinner"></div><span id="overlayText">Uploading to Google Drive…</span></div>
+      </div>
+    </div>
+
+    <div class="scanbar" id="scanbar" hidden>
+      <span class="state" id="scanState"></span>
+      <span class="fname" id="scanName"></span>
+      <span class="spacer"></span>
+      <a class="lnk" id="scanLink" target="_blank" rel="noopener" hidden>Open in Drive</a>
+      <button type="button" class="linkish" id="replace">Use a different file</button>
+    </div>
+    <p class="msg" id="msg1" role="status"></p>
+
+    <div id="fieldsWrap" hidden>
+      <p class="step-label">Step 2 of 3 · Check the receipt, then complete the invoice — every field can be changed</p>
+      <div class="aibar" id="aiBar"></div>
+
+      <form id="form" novalidate autocomplete="off">
+        <div class="group">From the receipt <span>· read by AI — check each one against the picture</span></div>
+
+        <div class="row2">
+          <div class="field" id="f-invoiceNo">
+            <label for="invoiceNo">Invoice / Receipt No</label>
+            <input type="text" id="invoiceNo" maxlength="40" placeholder="e.g. ORG-0083-26">
+          </div>
+          <div class="field" id="f-receiptDate">
+            <label for="receiptDate">Receipt Date</label>
+            <input type="date" id="receiptDate">
+          </div>
+        </div>
+
+        <div class="field" id="f-client">
+          <label for="client">To (client) <span class="opt">— “Received from”</span></label>
+          <input type="text" id="client" maxlength="120">
+        </div>
+
+        <div class="field" id="f-re">
+          <label for="re">Re <span class="opt">— “In payment of”</span></label>
+          <input type="text" id="re" maxlength="160">
+        </div>
+
+        <div class="row2">
+          <div class="field" id="f-total">
+            <label for="total">Total (S$) <span class="opt">— numbers only</span></label>
+            <input type="text" id="total" class="num" inputmode="decimal" maxlength="13" placeholder="0.00">
+            <div class="hint" id="amountWords">The amount in words will appear here</div>
+          </div>
+          <div class="field" id="f-remarks">
+            <label for="remarks">Remarks <span class="opt">— Google Sheet only</span></label>
+            <input type="text" id="remarks" maxlength="200">
+          </div>
+        </div>
+
+        <div class="group">For the invoice <span>· not on the receipt</span></div>
+
+        <div class="row2">
+          <div class="field" id="f-invoiceDate">
+            <label for="invoiceDate">Invoice Date</label>
+            <input type="date" id="invoiceDate">
+            <div class="hint" id="invDateHint">Receipt Date minus 3 days</div>
+          </div>
+          <div></div>
+        </div>
+
+        <div class="row2">
+          <div class="field" id="f-legal">
+            <label for="legal">1. Our Legal Cost (S$)</label>
+            <input type="text" id="legal" class="num" readonly tabindex="-1">
+            <div class="hint">Total minus Disbursements</div>
+          </div>
+          <div class="field" id="f-disb">
+            <label for="disb">2. Disbursements and Incidentals (S$)</label>
+            <input type="text" id="disb" class="num" inputmode="decimal" maxlength="13" placeholder="0.00">
+          </div>
+        </div>
+
+        <div class="field" id="f-description">
+          <label for="description">Payment description</label>
+          <input type="text" id="description" maxlength="300">
+        </div>
+
+        <div class="row2">
+          <div class="field" id="f-address1">
+            <label for="address1">Address line 1 <span class="opt">(optional)</span></label>
+            <input type="text" id="address1" maxlength="80">
+          </div>
+          <div class="field" id="f-address2">
+            <label for="address2">Address line 2 <span class="opt">(optional)</span></label>
+            <input type="text" id="address2" maxlength="80" placeholder="e.g. SINGAPORE 540156">
+          </div>
+        </div>
+
+        <div class="row2">
+          <div class="field" id="f-att">
+            <label for="att">Att</label>
+            <input type="text" id="att" maxlength="120">
+          </div>
+          <div class="field" id="f-ref">
+            <label for="ref">Ref <span class="opt">(optional)</span></label>
+            <input type="text" id="ref" maxlength="80">
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <div class="actions">
+      <button type="button" class="btn ghost" id="home">Main Page</button>
+      <button type="button" class="btn ghost" id="reread" hidden>Read again</button>
+      <button type="button" class="btn" id="next" disabled>Next</button>
+    </div>
+    <p class="msg" id="msg2" role="status"></p>
+  </section>
+
+  <!-- ================= STEP 3 : THE INVOICE ================= -->
+  <section id="result" hidden>
+    <p class="step-label first">Step 3 of 3 · The invoice — Print it, then Save</p>
+    <div class="pdfwrap"><iframe id="pdfFrame" title="The invoice"></iframe></div>
+    <p class="pdfnote">PDF not showing? <a class="lnk" id="pdfOpen" target="_blank" rel="noopener">Open it in a new tab</a></p>
+
+    <div class="actions">
+      <button type="button" class="btn ghost" id="back">Back</button>
+      <button type="button" class="btn ghost" id="print">Print</button>
+      <button type="button" class="btn" id="save">Save</button>
+      <button type="button" class="btn ghost" id="nextReceipt">Next</button>
+    </div>
+    <div class="saved" id="savedBox" hidden></div>
+    <p class="msg" id="msg3" role="status"></p>
+  </section>
+</main>
+
+<input type="file" id="picker" accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp" hidden>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const pad = n => String(n).padStart(2, '0');
+  const MAX_BYTES = 10 * 1024 * 1024;
+  const OK_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+  const OK_EXT = /\.(pdf|jpe?g|png|webp)$/i;
+  const FIELDS = ['invoiceNo', 'receiptDate', 'client', 're', 'total', 'remarks', 'invoiceDate',
+    'disb', 'description', 'address1', 'address2', 'att', 'ref'];
+  const FROM_SCAN = ['invoiceNo', 'receiptDate', 'client', 're', 'total'];
+
+  let cfg = { ai: true, drive: true, offsetDays: 3 };
+  let scan = null;          // { scanId, driveId, url, ext, name, objectUrl }
+  let reading = false;      // the AI is reading right now
+  let pdfUrl = null;        // object URL of the invoice PDF on screen
+  let jobId = null;         // the invoice on the server, waiting for Save
+  let saved = false;
+  let busy = false;         // an upload is going on
+  // Fields that follow another one until the clerk types in them
+  let touched = { invoiceDate: false, att: false, description: false };
+
+  /* ---------- small helpers ---------- */
+  function setMsg(id, text, cls) { const m = $(id); m.className = 'msg' + (cls ? ' ' + cls : ''); m.textContent = text || ''; }
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const dmyToIso = s => { const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(s || ''); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+  const isoToDmy = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+  function isoMinusDays(iso, days) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    if (!m) return '';
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]) - days * 86400000);
+    return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+  }
+
+  // Every call: a lapsed sign-in goes back to the login page.
+  async function api(url, opts) {
+    const res = await fetch(url, opts);
+    if (res.status === 401) {
+      window.location.href = 'login.html?next=' + encodeURIComponent('/upload.html');
+      throw new Error('Please sign in again.');
+    }
+    return res;
+  }
+
+  fetch('/api/upload/config').then(r => r.json()).then(c => {
+    if (c && c.ok) cfg = c;
+    $('invDateHint').textContent = `Receipt Date minus ${cfg.offsetDays} days`;
+  }).catch(() => {});
+
+  /* ---------- Money: numbers only, words beside the Total ---------- */
+  const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
+    'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+  const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+  function under1000(n) {
+    const p = [];
+    if (n >= 100) { p.push(ONES[Math.floor(n / 100)] + ' Hundred'); n %= 100; }
+    if (n >= 20) p.push(TENS[Math.floor(n / 10)] + (n % 10 ? ' ' + ONES[n % 10] : ''));
+    else if (n > 0) p.push(ONES[n]);
+    return p.join(' ');
+  }
+  function toWords(n) {
+    if (n === 0) return 'Zero';
+    const out = [];
+    for (const [v, name] of [[1e6, 'Million'], [1e3, 'Thousand']]) {
+      if (n >= v) { out.push(under1000(Math.floor(n / v)) + ' ' + name); n %= v; }
+    }
+    if (n) out.push(under1000(n));
+    return out.join(' ');
+  }
+  function words(cents) {
+    const d = Math.floor(cents / 100), c = cents % 100;
+    if (!d) return `SGD Cents ${toWords(c)} Only`;
+    return `SGD ${toWords(d)}${c ? ' and Cents ' + toWords(c) : ''} Only`;
+  }
+  // Cents, or null if not a valid amount. Blank counts as 0 when allowed.
+  function cents(id, blankOk) {
+    const s = $(id).value.trim();
+    if (!s) return blankOk ? 0 : null;
+    if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
+    const c = Math.round(parseFloat(s) * 100);
+    return c <= 999999999 ? c : null;
+  }
+  const fmt = c => (c / 100).toLocaleString('en-SG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  function refreshMoney() {
+    const t = cents('total', false), d = cents('disb', true), el = $('amountWords');
+    if (t === null || t === 0) {
+      el.textContent = $('total').value.trim() ? 'Enter the total in numbers, e.g. 2000.00' : 'The amount in words will appear here';
+      el.classList.add('empty');
+    } else {
+      el.textContent = words(t);
+      el.classList.remove('empty');
+    }
+    $('legal').value = t !== null && d !== null && d <= t ? fmt(t - d) : '';
+  }
+
+  // Keeps a money box to digits and one decimal point with at most two places;
+  // "2,000.00" pasted in becomes 2000.00.
+  function numbersOnly(e) {
+    const el = e.target;
+    let v = el.value.replace(/[^\d.]/g, '');
+    const dot = v.indexOf('.');
+    if (dot >= 0) v = v.slice(0, dot + 1) + v.slice(dot + 1).replace(/\./g, '').slice(0, 2);
+    if (v !== el.value) el.value = v;
+    refreshMoney();
+  }
+  $('total').addEventListener('input', numbersOnly);
+  $('disb').addEventListener('input', numbersOnly);
+
+  /* ---------- Fields that follow other fields ---------- */
+  const defaultDescription = () => {
+    const re = $('re').value.trim();
+    return `Being Our Legal cost and Disbursements and Incidentals${re ? ' for ' + re : ''}.`;
+  };
+  function follow() {
+    if (!touched.invoiceDate) $('invoiceDate').value = isoMinusDays($('receiptDate').value, cfg.offsetDays || 3);
+    if (!touched.att) $('att').value = $('client').value.trim();
+    if (!touched.description) $('description').value = defaultDescription();
+  }
+  ['receiptDate', 'client', 're'].forEach(k => {
+    $(k).addEventListener('input', follow);
+    $(k).addEventListener('change', follow);
+  });
+  ['invoiceDate', 'att', 'description'].forEach(k => {
+    $(k).addEventListener('input', () => { touched[k] = true; });
+    $(k).addEventListener('change', () => { touched[k] = true; });
+  });
+
+  FIELDS.forEach(k => $(k).addEventListener('input', () => {
+    $('f-' + k).classList.remove('missing', 'invalid');
+  }));
+
+  /* ---------- Step 1: the drop box ---------- */
+  const stop = e => { e.preventDefault(); e.stopPropagation(); };
+  // A file dropped anywhere else on the page must not replace the page.
+  ['dragover', 'drop'].forEach(ev => window.addEventListener(ev, e => e.preventDefault()));
+  const box = $('drop');
+  ['dragenter', 'dragover'].forEach(ev => box.addEventListener(ev, e => { stop(e); box.classList.add('dragover'); }));
+  ['dragleave', 'dragend'].forEach(ev => box.addEventListener(ev, e => { stop(e); box.classList.remove('dragover'); }));
+  box.addEventListener('drop', e => {
+    stop(e); box.classList.remove('dragover');
+    const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+    if (files.length > 1) setMsg('msg1', 'One receipt at a time — only the first file was taken.', 'warn');
+    if (files.length) take(files[0]);
+  });
+  const openPicker = () => { if (!busy) { $('picker').value = ''; $('picker').click(); } };
+  box.addEventListener('click', openPicker);
+  box.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPicker(); } });
+  $('pickBtn').addEventListener('click', e => { e.stopPropagation(); openPicker(); });
+  $('picker').addEventListener('change', e => { const f = (e.target.files || [])[0]; if (f) take(f); });
+
+  function overlay(text) {
+    $('overlay').hidden = !text;
+    $('overlayText').textContent = text || '';
+  }
+
+  function showPreview(file, objectUrl) {
+    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+    $('previewImg').hidden = isPdf;
+    $('previewPdf').hidden = !isPdf;
+    if (isPdf) { $('previewImg').removeAttribute('src'); $('previewPdf').src = objectUrl + '#toolbar=0&navpanes=0&view=Fit'; }
+    else { $('previewPdf').removeAttribute('src'); $('previewImg').src = objectUrl; }
+    $('drop').hidden = true;
+    $('preview').hidden = false;
+  }
+
+  async function take(file) {
+    if (busy) return;
+    setMsg('msg1'); setMsg('msg2');
+    if (/\.(heic|heif)$/i.test(file.name) || /heic|heif/i.test(file.type)) {
+      setMsg('msg1', 'That is an iPhone HEIC photo. Please send it as JPG (iPhone: Settings › Camera › Formats › Most Compatible).', 'error');
+      return;
+    }
+    if (!OK_TYPES.includes(file.type) && !OK_EXT.test(file.name)) {
+      setMsg('msg1', 'Only PDF, JPG, PNG or WEBP files can be used.', 'error');
+      return;
+    }
+    if (file.size > MAX_BYTES) { setMsg('msg1', 'That file is larger than 10 MB. Please take the photo at a lower resolution.', 'error'); return; }
+    if (!file.size) { setMsg('msg1', 'That file is empty.', 'error'); return; }
+
+    clearScan();
+    busy = true;
+    const objectUrl = URL.createObjectURL(file);
+    showPreview(file, objectUrl);
+    overlay(cfg.drive ? 'Uploading to Google Drive…' : 'Uploading…');
+
+    try {
+      const res = await api('/api/upload/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) },
+        body: file
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'The upload failed. Please try again.');
+
+      scan = { ...data, objectUrl };
+      overlay(null);
+      $('scanbar').hidden = false;
+      $('scanName').textContent = file.name;
+      if (data.driveId) {
+        $('scanState').textContent = '✓ Saved to Google Drive';
+        $('scanState').className = 'state ok';
+        $('scanLink').href = data.url; $('scanLink').hidden = false;
+      } else {
+        $('scanState').textContent = 'Not in Google Drive yet';
+        $('scanState').className = 'state warn';
+        $('scanLink').hidden = true;
+        if (data.warning) setMsg('msg1', data.warning, 'warn');
+      }
+      busy = false;
+      openFields();
+      readScan();
+    } catch (err) {
+      busy = false;
+      URL.revokeObjectURL(objectUrl);
+      resetStage();
+      setMsg('msg1', err.message, 'error');
+    }
+  }
+
+  function resetStage() {
+    overlay(null);
+    $('preview').hidden = true;
+    $('previewImg').removeAttribute('src');
+    $('previewPdf').removeAttribute('src');
+    $('drop').hidden = false;
+    $('scanbar').hidden = true;
+  }
+
+  function clearScan() {
+    if (scan && scan.objectUrl) URL.revokeObjectURL(scan.objectUrl);
+    scan = null;
+    saved = false;
+    jobId = null;
+    touched = { invoiceDate: false, att: false, description: false };
+    resetStage();
+    $('fieldsWrap').hidden = true;
+    $('reread').hidden = true;
+    $('next').disabled = true;
+    FIELDS.forEach(k => { $(k).value = ''; $('f-' + k).classList.remove('missing', 'invalid'); });
+    refreshMoney();
+  }
+
+  $('replace').addEventListener('click', () => {
+    if (reading) return;
+    clearScan();
+    setMsg('msg1'); setMsg('msg2');
+    openPicker();
+  });
+
+  /* ---------- Step 2: the AI read, into fields that can all be changed ---------- */
+  function openFields() {
+    $('fieldsWrap').hidden = false;
+    $('next').disabled = false;
+    $('reread').hidden = !cfg.ai;
+    follow();
+  }
+
+  function lockFields(on) {
+    FIELDS.forEach(k => { $(k).disabled = on; });
+    $('next').disabled = on;
+    $('reread').disabled = on;
+  }
+
+  function aiBar(cls, html) {
+    const b = $('aiBar');
+    b.className = 'aibar' + (cls ? ' ' + cls : '');
+    b.innerHTML = html;
+  }
+
+  async function readScan() {
+    if (!scan) return;
+    if (!cfg.ai) {
+      aiBar('warn', 'No AI key is set on the server, so the receipt cannot be read automatically. Type the fields in from the picture above.');
+      return;
+    }
+    reading = true;
+    lockFields(true);
+    aiBar('busy', '<div class="spinner"></div><span>Reading the receipt with AI… this usually takes 10–20 seconds.</span>');
+    try {
+      const res = await api('/api/upload/extract', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scanId: scan.scanId, driveId: scan.driveId })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'The AI could not read the receipt.');
+      if (data.scanId) scan.scanId = data.scanId;
+      fill(data.fields, data.model);
+    } catch (err) {
+      aiBar('bad', esc(err.message) + ' You can type the fields in from the picture above.');
+    } finally {
+      reading = false;
+      lockFields(false);
+    }
+  }
+  $('reread').addEventListener('click', () => { if (!reading) readScan(); });
+
+  function fill(f, model) {
+    $('invoiceNo').value = f.receiptNo || '';
+    $('receiptDate').value = dmyToIso(f.receiptDate);
+    $('client').value = f.receivedFrom || '';
+    $('re').value = f.paymentFor || '';
+    $('total').value = f.amount === '' || f.amount == null ? '' : Number(f.amount).toFixed(2);
+    $('disb').value = '';
+    const paid = [f.paymentMode, f.chequeNo ? `cheque ${f.chequeNo}` : ''].filter(Boolean).join(', ');
+    $('remarks').value = 'From handwritten receipt' + (paid ? ` – paid ${paid}` : '');
+    touched = { invoiceDate: false, att: false, description: false };
+    follow();
+    refreshMoney();
+
+    const blank = FROM_SCAN.filter(k => !$(k).value.trim());
+    FIELDS.forEach(k => $('f-' + k).classList.toggle('missing', blank.includes(k)));
+
+    const conf = f.confidence || 'low';
+    const checks = (f.checks || []).slice();
+    if (blank.length) checks.push('The fields shaded yellow could not be read. Please type them in.');
+    const head = `Read by AI <span style="color:var(--muted)">(${esc(model || '')})</span> · confidence <b>${esc(conf)}</b>. `
+      + 'Handwriting can be misread: check every field against the picture above, then complete the invoice part and press <b>Next</b>.';
+    const list = checks.length ? '<ul>' + checks.map(c => `<li>${esc(c)}</li>`).join('') + '</ul>' : '';
+    aiBar(conf === 'high' && !checks.length ? 'ok' : 'warn', head + list);
+  }
+
+  /* ---------- Next: the invoice, from the practice's own template ---------- */
+  function collect() {
+    return {
+      invoiceNo: $('invoiceNo').value.trim(),
+      receiptDate: isoToDmy($('receiptDate').value),
+      invoiceDate: isoToDmy($('invoiceDate').value),
+      client: $('client').value.trim(),
+      re: $('re').value.trim(),
+      total: $('total').value.trim(),
+      disb: $('disb').value.trim(),
+      description: $('description').value.trim(),
+      address1: $('address1').value.trim(),
+      address2: $('address2').value.trim(),
+      att: $('att').value.trim(),
+      ref: $('ref').value.trim(),
+      remarks: $('remarks').value.trim()
+    };
+  }
+
+  function check(f) {
+    const bad = [];
+    ['invoiceNo', 'client', 're', 'description'].forEach(k => { if (!f[k]) bad.push(k); });
+    if (!f.receiptDate) bad.push('receiptDate');
+    if (!f.invoiceDate) bad.push('invoiceDate');
+    const t = cents('total', false), d = cents('disb', true);
+    if (t === null || t === 0) bad.push('total');
+    if (d === null || (t !== null && d > t)) bad.push('disb');
+    let why = 'Please complete the fields outlined in red.';
+    if (f.receiptDate && f.invoiceDate && $('invoiceDate').value > $('receiptDate').value) {
+      bad.push('invoiceDate');
+      why = 'The Invoice Date cannot be after the Receipt Date.';
+    } else if (d !== null && t !== null && d > t) {
+      why = 'Disbursements cannot be more than the Total.';
+    }
+    FIELDS.forEach(k => $('f-' + k).classList.toggle('invalid', bad.includes(k)));
+    return bad.length ? why : null;
+  }
+
+  $('next').addEventListener('click', async () => {
+    if (!scan || reading) return;
+    const f = collect();
+    const problem = check(f);
+    if (problem) { setMsg('msg2', problem, 'error'); return; }
+
+    const btn = $('next');
+    btn.disabled = true; btn.textContent = 'Making the invoice…';
+    setMsg('msg2');
+    try {
+      const res = await api('/api/upload/invoice', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields: f })
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'The invoice could not be made.');
+      }
+      const blob = await res.blob();
+      jobId = res.headers.get('X-Job-Id');
+      if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+      pdfUrl = URL.createObjectURL(blob);
+      $('pdfFrame').src = pdfUrl + '#navpanes=0&view=FitH';
+      $('pdfOpen').href = pdfUrl;
+      saved = false;
+      $('save').disabled = false; $('save').textContent = 'Save'; $('save').classList.remove('done');
+      $('savedBox').hidden = true;
+      setMsg('msg3');
+      $('work').hidden = true;
+      $('result').hidden = false;
+      window.scrollTo(0, 0);
+    } catch (err) {
+      setMsg('msg2', err.message, 'error');
+    } finally {
+      btn.disabled = false; btn.textContent = 'Next';
+    }
+  });
+
+  /* ---------- Step 3: Print, Save, Next ---------- */
+  $('back').addEventListener('click', () => {
+    $('result').hidden = true;
+    $('work').hidden = false;
+    if (saved) setMsg('msg2', 'This invoice is already saved. Saving again after a change files a second set and a second row.', 'warn');
+    window.scrollTo(0, 0);
+  });
+
+  $('print').addEventListener('click', () => {
+    try {
+      const w = $('pdfFrame').contentWindow;
+      w.focus();
+      w.print();
+    } catch (_) {
+      window.open(pdfUrl, '_blank', 'noopener');
+    }
+  });
+
+  $('save').addEventListener('click', async () => {
+    if (saved || !scan) return;
+    const btn = $('save');
+    btn.disabled = true; btn.textContent = 'Saving…';
+    setMsg('msg3', 'Filing the invoice, its receipt and the scan, then writing the Google Sheet row…');
+    try {
+      const res = await api('/api/upload/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields: collect(), jobId, scanId: scan.scanId, driveId: scan.driveId, ext: scan.ext })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data.jobId) jobId = data.jobId;          // a retry carries on from where this stopped
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Save failed. Please try again.');
+      saved = true;
+      btn.textContent = '✓ Saved'; btn.classList.add('done');
+      const link = (url, text) => url ? ` <a class="lnk" href="${esc(url)}" target="_blank" rel="noopener">${text}</a>` : '';
+      $('savedBox').innerHTML = '<b>✓ Saved</b>'
+        + link(data.invoiceUrl, 'Invoice') + link(data.receiptUrl, 'Receipt') + link(data.scanUrl, 'Original scan')
+        + `<span class="row">Row ${esc(data.row)} added to the Invoices tab of the Google Sheet.</span>`;
+      $('savedBox').hidden = false;
+      if (data.warning) setMsg('msg3', data.warning, 'warn');
+      else setMsg('msg3', 'Press Next for the next receipt.', 'ok');
+    } catch (err) {
+      btn.disabled = false; btn.textContent = 'Save';
+      setMsg('msg3', err.message, 'error');
+    }
+  });
+
+  function startOver() {
+    clearScan();
+    if (pdfUrl) { URL.revokeObjectURL(pdfUrl); pdfUrl = null; }
+    $('pdfFrame').removeAttribute('src');
+    setMsg('msg1'); setMsg('msg2'); setMsg('msg3');
+    $('result').hidden = true;
+    $('work').hidden = false;
+    window.scrollTo(0, 0);
+  }
+
+  $('nextReceipt').addEventListener('click', () => {
+    if (!saved && !confirm('This invoice has not been saved. Start the next receipt anyway?')) return;
+    startOver();
+  });
+
+  $('home').addEventListener('click', () => {
+    if (scan && !saved && !confirm('This invoice has not been saved. Leave anyway? (The scan stays in Google Drive.)')) return;
+    window.location.href = 'index.html';
+  });
+})();
+</script>
+</body>
+</html>
